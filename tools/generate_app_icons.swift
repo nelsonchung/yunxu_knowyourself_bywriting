@@ -89,46 +89,119 @@ func renderMasterIcon(size: Int, roundedMask: Bool) -> CGImage {
     NSGraphicsContext.restoreGraphicsState()
     ctx.restoreGState()
 
-    // Rounded-cap geometric monogram "YK"
+    // Minimalist rounded open book + sleek rising fountain pen nib
     ctx.saveGState()
     ctx.setStrokeColor(monogramColor)
-    ctx.setLineWidth(s * 0.072)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
 
-    // "Y" on the left
-    let yCenterX = s * 0.305
-    let topY = s * 0.560
-    let midY = s * 0.320
-    let botY = s * 0.145
-    let yHalfSpan = s * 0.132
+    // Warm subtle accent matching AppTheme.accent (soft amber)
+    let accentColor = color(0xE09B6B)
 
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: yCenterX - yHalfSpan, y: topY))
-    ctx.addLine(to: CGPoint(x: yCenterX, y: midY))
-    ctx.addLine(to: CGPoint(x: yCenterX + yHalfSpan, y: topY))
+    // 1. Open book (two curved symmetric pages)
+    let spineX = s * 0.500
+    let bookBottomY = s * 0.135
+    let bookTopY = s * 0.340
+    let pageOuterX = s * 0.195
+    let pageRightX = s * 0.805
+    let bookLineW = s * 0.044
+
+    ctx.setLineWidth(bookLineW)
+
+    // Left page
+    let leftPage = CGMutablePath()
+    leftPage.move(to: CGPoint(x: spineX, y: bookBottomY))
+    leftPage.addQuadCurve(
+        to: CGPoint(x: pageOuterX, y: bookBottomY + s * 0.036),
+        control: CGPoint(x: s * 0.350, y: bookBottomY + s * 0.046)
+    )
+    leftPage.addLine(to: CGPoint(x: pageOuterX, y: bookTopY + s * 0.036))
+    leftPage.addQuadCurve(
+        to: CGPoint(x: spineX, y: bookTopY),
+        control: CGPoint(x: s * 0.350, y: bookTopY + s * 0.046)
+    )
+    ctx.addPath(leftPage)
     ctx.strokePath()
 
-    ctx.beginPath()
-    ctx.move(to: CGPoint(x: yCenterX, y: midY))
-    ctx.addLine(to: CGPoint(x: yCenterX, y: botY))
+    // Right page
+    let rightPage = CGMutablePath()
+    rightPage.move(to: CGPoint(x: spineX, y: bookBottomY))
+    rightPage.addQuadCurve(
+        to: CGPoint(x: pageRightX, y: bookBottomY + s * 0.036),
+        control: CGPoint(x: s * 0.650, y: bookBottomY + s * 0.046)
+    )
+    rightPage.addLine(to: CGPoint(x: pageRightX, y: bookTopY + s * 0.036))
+    rightPage.addQuadCurve(
+        to: CGPoint(x: spineX, y: bookTopY),
+        control: CGPoint(x: s * 0.650, y: bookTopY + s * 0.046)
+    )
+    ctx.addPath(rightPage)
     ctx.strokePath()
 
-    // "K" on the right
-    let kLeftX = s * 0.565
-    let kRightX = s * 0.825
-    let kMeetY = s * 0.352
-
+    // Center spine
     ctx.beginPath()
-    ctx.move(to: CGPoint(x: kLeftX, y: topY))
-    ctx.addLine(to: CGPoint(x: kLeftX, y: botY))
+    ctx.move(to: CGPoint(x: spineX, y: bookBottomY))
+    ctx.addLine(to: CGPoint(x: spineX, y: bookTopY))
     ctx.strokePath()
 
+    // Delicate page text lines inside each page
+    ctx.setLineWidth(s * 0.024)
     ctx.beginPath()
-    ctx.move(to: CGPoint(x: kRightX, y: topY))
-    ctx.addLine(to: CGPoint(x: kLeftX + s * 0.015, y: kMeetY))
-    ctx.addLine(to: CGPoint(x: kRightX, y: botY))
+    ctx.move(to: CGPoint(x: s * 0.270, y: s * 0.295))
+    ctx.addLine(to: CGPoint(x: s * 0.420, y: s * 0.285))
+    ctx.move(to: CGPoint(x: s * 0.270, y: s * 0.232))
+    ctx.addLine(to: CGPoint(x: s * 0.420, y: s * 0.222))
+    ctx.move(to: CGPoint(x: s * 0.580, y: s * 0.285))
+    ctx.addLine(to: CGPoint(x: s * 0.730, y: s * 0.295))
+    ctx.move(to: CGPoint(x: s * 0.580, y: s * 0.222))
+    ctx.addLine(to: CGPoint(x: s * 0.730, y: s * 0.232))
     ctx.strokePath()
+
+    // 2. Sleek fountain pen nib rising above the open book
+    let nibTipY = s * 0.610
+    let nibShoulderY = s * 0.478
+    let nibBaseY = s * 0.420
+    let nibHalfW = s * 0.088
+
+    let nibPath = CGMutablePath()
+    nibPath.move(to: CGPoint(x: spineX, y: nibTipY))
+    nibPath.addQuadCurve(
+        to: CGPoint(x: spineX + nibHalfW, y: nibShoulderY),
+        control: CGPoint(x: spineX + s * 0.072, y: s * 0.538)
+    )
+    nibPath.addLine(to: CGPoint(x: spineX + s * 0.052, y: nibBaseY))
+    nibPath.addLine(to: CGPoint(x: spineX - s * 0.052, y: nibBaseY))
+    nibPath.addLine(to: CGPoint(x: spineX - nibHalfW, y: nibShoulderY))
+    nibPath.addQuadCurve(
+        to: CGPoint(x: spineX, y: nibTipY),
+        control: CGPoint(x: spineX - s * 0.072, y: s * 0.538)
+    )
+    nibPath.closeSubpath()
+
+    ctx.setFillColor(accentColor)
+    ctx.addPath(nibPath)
+    ctx.fillPath()
+
+    // Nib slit (stops cleanly inside the nib tip) & breather hole
+    ctx.setStrokeColor(bodyColor)
+    ctx.setLineWidth(s * 0.016)
+    ctx.beginPath()
+    ctx.move(to: CGPoint(x: spineX, y: nibTipY - s * 0.030))
+    ctx.addLine(to: CGPoint(x: spineX, y: nibShoulderY + s * 0.004))
+    ctx.strokePath()
+
+    ctx.setFillColor(bodyColor)
+    let holeR = s * 0.018
+    ctx.fillEllipse(
+        in: CGRect(x: spineX - holeR, y: nibShoulderY - holeR, width: holeR * 2, height: holeR * 2)
+    )
+
+    // Small rounded nib collar bar
+    ctx.setFillColor(accentColor)
+    let collarRect = CGRect(x: spineX - s * 0.062, y: s * 0.388, width: s * 0.124, height: s * 0.022)
+    let collarPath = CGPath(roundedRect: collarRect, cornerWidth: s * 0.011, cornerHeight: s * 0.011, transform: nil)
+    ctx.addPath(collarPath)
+    ctx.fillPath()
 
     ctx.restoreGState()
 

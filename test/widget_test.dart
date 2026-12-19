@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yunxu_knowyourself_bywriting/data/note_repository.dart';
@@ -9,6 +10,7 @@ import 'package:yunxu_knowyourself_bywriting/models/note_models.dart';
 import 'package:yunxu_knowyourself_bywriting/services/coach_service.dart';
 import 'package:yunxu_knowyourself_bywriting/services/export_service.dart';
 import 'package:yunxu_knowyourself_bywriting/state/app_controller.dart';
+import 'package:yunxu_knowyourself_bywriting/ui/settings_page.dart';
 
 class _TestSettingsService extends SettingsService {
   _TestSettingsService({AppSettings? initial})
@@ -37,6 +39,45 @@ class _TestSettingsService extends SettingsService {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('BYOK saves preset IDs and custom model names', (tester) async {
+    final controller = AppController(
+      repository: InMemoryNoteRepository(),
+      settingsService: _TestSettingsService(
+        initial: const AppSettings(
+          aiMode: AiProviderMode.byok,
+          modelName: 'custom',
+        ),
+      ),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(
+      MaterialApp(home: SettingsPage(controller: controller)),
+    );
+    final menu = find.byTooltip('選擇模型');
+    await tester.ensureVisible(menu);
+    expect(find.text('custom'), findsOneWidget);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.text('GPT-6.2 Sol'), findsOneWidget);
+    expect(find.text('GPT-6.1 Terra'), findsOneWidget);
+    expect(find.text('GPT-6 Luna'), findsOneWidget);
+    await tester.tap(find.text('GPT-6.3 Astra'));
+    await tester.pumpAndSettle();
+    final save = find.text('儲存設定');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(controller.settings.modelName, 'gpt-6.3-astra');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'gpt-6.3-astra'),
+      'my-model',
+    );
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(controller.settings.modelName, 'my-model');
   });
 
   group('ReadingNote model & serialization', () {
@@ -200,20 +241,21 @@ void main() {
 
       expect(find.text('認知覺醒'), findsWidgets);
       expect(find.text('重溫過去的自己'), findsOneWidget);
-      expect(find.text('開始文字寫作'), findsOneWidget);
+      expect(find.text('寫下想法'), findsOneWidget);
       expect(find.text('1 篇'), findsOneWidget);
 
-      await tester.tap(find.text('開始文字寫作'));
+      await tester.tap(find.text('寫下想法'));
       await tester.pumpAndSettle();
 
       expect(find.text('四步驟引導'), findsOneWidget);
-      expect(find.text('我看到了什麼？'), findsOneWidget);
+      expect(find.text('哪一句話讓你停了下來？'), findsOneWidget);
       expect(
         find.text('補充來源資訊（選填）', skipOffstage: false),
         findsOneWidget,
       );
 
-      // Tap a one-tap starter prompt chip.
+      await tester.tap(find.byTooltip('插入開頭提示').first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('讓我停下來的一句話是：'));
       await tester.pumpAndSettle();
 
@@ -221,7 +263,8 @@ void main() {
       await tester.tap(find.text('完成筆記'));
       await tester.pumpAndSettle();
 
-      expect(find.text('完成！今天的思考已收進筆記庫'), findsOneWidget);
+      expect(find.text('已完成，收進筆記庫'), findsOneWidget);
+      expect(find.text('開啟 AI 教練'), findsNothing);
       await tester.tap(find.text('回到首頁'));
       await tester.pumpAndSettle();
 

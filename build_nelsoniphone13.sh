@@ -53,4 +53,5 @@ if [[ -n "${CHATGPT_OAUTH_CLIENT_ID:-}" || -n "${CHATGPT_OAUTH_REDIRECT_URI:-}" 
         "--dart-define=CHATGPT_OAUTH_REDIRECT_URI=$CHATGPT_OAUTH_REDIRECT_URI"
 fi
 flutter build ios "$@"
-flutter run -d "$device_id" --release --use-application-binary=build/ios/iphoneos/YunxuLearn.app
+xcrun devicectl device install app --device "$device_id" build/ios/iphoneos/Runner.app
+xcrun devicectl device process launch --device "$device_id" com.example.yunxuKnowyourselfBywriting || true

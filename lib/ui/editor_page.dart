@@ -48,43 +48,22 @@ class _EditorPageState extends State<EditorPage> {
   String? _saveStatusText;
   String _activeVoiceTarget = 'insight';
 
-  final Map<String, bool> _expanded = {
-    'insight': true,
-    'feeling': false,
-    'connection': false,
-    'action': false,
-  };
-
   static const Map<String, List<String>> _starterPrompts = {
-    'insight': [
-      '讓我停下來的一句話是：',
-      '我原本以為…，現在發現：',
-      '最值得記住的重點是：',
-    ],
-    'feeling': [
-      '這讓我鬆了一口氣，因為…',
-      '我有點不認同的地方是…',
-      '看到這裡覺得很被戳中，因為…',
-    ],
-    'connection': [
-      '這讓我想起上次…',
-      '我平常的習慣剛好是…',
-      '在工作／生活裡遇過類似情況：',
-    ],
-    'action': [
-      '這週我想試一個小改變：',
-      '下次遇到類似情況，我先…',
-      '明天花五分鐘實驗：',
-    ],
+    'insight': ['讓我停下來的一句話是：', '我原本以為…，現在發現：', '最值得記住的重點是：'],
+    'feeling': ['這讓我鬆了一口氣，因為…', '我有點不認同的地方是…', '看到這裡覺得很被戳中，因為…'],
+    'connection': ['這讓我想起上次…', '我平常的習慣剛好是…', '在工作／生活裡遇過類似情況：'],
+    'action': ['這週我想試一個小改變：', '下次遇到類似情況，我先…', '明天花五分鐘實驗：'],
   };
 
   @override
   void initState() {
     super.initState();
-    _note = widget.initialNote ??
+    _note =
+        widget.initialNote ??
         widget.controller.createNewDraft(mode: widget.initialMode);
 
-    _sourceExpanded = _note.bookTitle.trim().isNotEmpty ||
+    _sourceExpanded =
+        _note.bookTitle.trim().isNotEmpty ||
         (_note.quote?.trim().isNotEmpty ?? false) ||
         _note.tags.isNotEmpty;
 
@@ -93,21 +72,12 @@ class _EditorPageState extends State<EditorPage> {
     _quoteController = TextEditingController(text: _note.quote ?? '');
     _insightController = TextEditingController(text: _note.reflection.insight);
     _feelingController = TextEditingController(text: _note.reflection.feeling);
-    _connectionController =
-        TextEditingController(text: _note.reflection.connection);
+    _connectionController = TextEditingController(
+      text: _note.reflection.connection,
+    );
     _actionController = TextEditingController(text: _note.reflection.action);
     _freeTextController = TextEditingController(text: _note.freeText);
     _tagController = TextEditingController();
-
-    if (_feelingController.text.trim().isNotEmpty) {
-      _expanded['feeling'] = true;
-    }
-    if (_connectionController.text.trim().isNotEmpty) {
-      _expanded['connection'] = true;
-    }
-    if (_actionController.text.trim().isNotEmpty) {
-      _expanded['action'] = true;
-    }
 
     for (final c in [
       _bookController,
@@ -191,8 +161,7 @@ class _EditorPageState extends State<EditorPage> {
     if (mounted) {
       setState(() {
         _saving = false;
-        _saveStatusText =
-            '已自動暫存 ${DateFormat('HH:mm').format(DateTime.now())}';
+        _saveStatusText = '已自動暫存 ${DateFormat('HH:mm').format(DateTime.now())}';
       });
     }
   }
@@ -234,9 +203,8 @@ class _EditorPageState extends State<EditorPage> {
     });
 
     if (status == NoteStatus.draft) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('草稿已安全儲存在本機')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('草稿已安全儲存在本機')));
       return;
     }
 
@@ -278,7 +246,7 @@ class _EditorPageState extends State<EditorPage> {
           children: [
             Icon(Icons.check_circle_rounded, color: AppTheme.primary),
             SizedBox(width: 8),
-            Text('完成！今天的思考已收進筆記庫'),
+            Expanded(child: Text('已完成，收進筆記庫')),
           ],
         ),
         content: Column(
@@ -311,16 +279,10 @@ class _EditorPageState extends State<EditorPage> {
           ],
         ),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(context).pop('home'),
             child: const Text('回到首頁'),
           ),
-          if (note.primaryText.trim().isNotEmpty)
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).pop('coach'),
-              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-              label: const Text('讓 AI 追問一題'),
-            ),
         ],
       ),
     );
@@ -340,7 +302,8 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _openVoiceInput({String? targetField}) async {
-    final target = targetField ??
+    final target =
+        targetField ??
         (_note.mode == NoteMode.free ? 'free' : _activeVoiceTarget);
     final result = await showModalBottomSheet<VoiceInputResult>(
       context: context,
@@ -362,8 +325,9 @@ class _EditorPageState extends State<EditorPage> {
     };
 
     final existing = targetCtrl.text.trim();
-    targetCtrl.text =
-        existing.isEmpty ? result.editedText : '$existing\n${result.editedText}';
+    targetCtrl.text = existing.isEmpty
+        ? result.editedText
+        : '$existing\n${result.editedText}';
 
     final existingRaw = _note.originalTranscript?.trim() ?? '';
     _note = _note.copyWith(
@@ -375,6 +339,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _openCoach() async {
+    _autoSaveTimer?.cancel();
     await _autoSave();
     final current = _buildCurrentNote();
     if (current.primaryText.trim().isEmpty) {
@@ -386,23 +351,27 @@ class _EditorPageState extends State<EditorPage> {
     }
 
     if (!mounted) return;
-    final result = await Navigator.of(context).push<CoachPageResult>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CoachPage(
           controller: widget.controller,
           note: current,
+          showLatest: false,
         ),
       ),
     );
-    if (result != null && mounted) {
-      setState(() {
-        _note = result.updatedNote;
-        if (result.insertedText != null) {
-          _freeTextController.text = result.updatedNote.freeText;
-          _note = _note.copyWith(mode: NoteMode.free);
-        }
-      });
-    }
+    if (!mounted) return;
+    // System back and swipe-back also need to preserve newly saved outputs.
+    final latest = widget.controller.notes.firstWhere(
+      (note) => note.id == current.id,
+      orElse: () => current,
+    );
+    setState(() {
+      _note = _note.copyWith(
+        coachSessions: latest.coachSessions,
+        revisions: latest.revisions,
+      );
+    });
   }
 
   void _addTag(String raw) {
@@ -440,8 +409,7 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final previewNote = _buildCurrentNote();
-    final charCount = previewNote.wordCount;
+    final remote = widget.controller.settings.aiMode.value != 'local';
     final sourceSummary = _bookController.text.trim().isNotEmpty
         ? _bookController.text.trim()
         : '書名、頁碼、摘錄與標籤（全部可留白）';
@@ -455,7 +423,7 @@ class _EditorPageState extends State<EditorPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('寫下一個想法'),
+          title: const Text('我的輸入'),
           actions: [
             IconButton(
               tooltip: '語音輸入',
@@ -471,26 +439,6 @@ class _EditorPageState extends State<EditorPage> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
           children: [
-            Row(
-              children: [
-                Text(
-                  '$charCount 字・寫一句也算完成',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-                ),
-                const Spacer(),
-                if (_saving)
-                  const Text(
-                    '儲存中…',
-                    style: TextStyle(fontSize: 12, color: AppTheme.primary),
-                  )
-                else if (_saveStatusText != null)
-                  Text(
-                    _saveStatusText!,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.primary),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
             SegmentedButton<NoteMode>(
               segments: const [
                 ButtonSegment(
@@ -513,36 +461,37 @@ class _EditorPageState extends State<EditorPage> {
               },
             ),
             const SizedBox(height: 12),
+            Text(
+              _saving ? '儲存中…' : _saveStatusText ?? '有感覺的部分再寫，留白也可以。',
+              style: const TextStyle(fontSize: 13, color: AppTheme.mutedInk),
+            ),
+            const SizedBox(height: 8),
             if (_note.mode == NoteMode.guided) ...[
               _buildPromptCard(
                 fieldKey: 'insight',
                 stepLabel: '1. 觸動',
-                question: '我看到了什麼？',
-                hint: '不用記住整本書，直接寫下剛剛最有感覺的一個觀點…',
+                hint: '哪一句話讓你停了下來？',
                 controller: _insightController,
               ),
               const SizedBox(height: 10),
               _buildPromptCard(
                 fieldKey: 'feeling',
-                stepLabel: '2. 感受（選填）',
-                question: '為什麼有感覺？',
-                hint: '這個觀點讓我想起什麼情緒、疑問或共鳴？',
+                stepLabel: '2. 感謝／感受',
+                hint: '你想感謝誰？當下有什麼感受？',
                 controller: _feelingController,
               ),
               const SizedBox(height: 10),
               _buildPromptCard(
                 fieldKey: 'connection',
-                stepLabel: '3. 連結（選填）',
-                question: '想到哪些經驗？',
-                hint: '連結到生活、工作或過去的某件事。',
+                stepLabel: '3. 連結',
+                hint: '這讓你想起生活中的哪一幕？',
                 controller: _connectionController,
               ),
               const SizedBox(height: 10),
               _buildPromptCard(
                 fieldKey: 'action',
-                stepLabel: '4. 行動（選填）',
-                question: '可以改變什麼？',
-                hint: '一個小小可以嘗試的改變，完成後會自動加入行動追蹤。',
+                stepLabel: '4. 行動',
+                hint: '下次，你想試著做什麼？',
                 controller: _actionController,
               ),
             ] else ...[
@@ -563,7 +512,8 @@ class _EditorPageState extends State<EditorPage> {
                           ),
                           const Spacer(),
                           TextButton.icon(
-                            onPressed: () => _openVoiceInput(targetField: 'free'),
+                            onPressed: () =>
+                                _openVoiceInput(targetField: 'free'),
                             icon: const Icon(Icons.mic_none_rounded, size: 18),
                             label: const Text('語音'),
                           ),
@@ -646,7 +596,9 @@ class _EditorPageState extends State<EditorPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Divider(height: 16),
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               ChoiceChip(
                                 label: const Text('閱讀筆記'),
@@ -660,7 +612,6 @@ class _EditorPageState extends State<EditorPage> {
                                   _onFieldChanged();
                                 },
                               ),
-                              const SizedBox(width: 8),
                               ChoiceChip(
                                 label: const Text('生活觀察'),
                                 selected: _note.sourceType == SourceType.life,
@@ -673,7 +624,6 @@ class _EditorPageState extends State<EditorPage> {
                                   _onFieldChanged();
                                 },
                               ),
-                              const Spacer(),
                               TextButton.icon(
                                 onPressed: _pickDate,
                                 icon: const Icon(
@@ -694,12 +644,12 @@ class _EditorPageState extends State<EditorPage> {
                                   decoration: InputDecoration(
                                     labelText:
                                         _note.sourceType == SourceType.book
-                                            ? '書名'
-                                            : '主題／情境',
+                                        ? '書名'
+                                        : '主題／情境',
                                     hintText:
                                         _note.sourceType == SourceType.book
-                                            ? '例如：認知覺醒'
-                                            : '例如：晨間散步',
+                                        ? '例如：認知覺醒'
+                                        : '例如：晨間散步',
                                   ),
                                 ),
                               ),
@@ -814,44 +764,33 @@ class _EditorPageState extends State<EditorPage> {
             ],
             const SizedBox(height: 14),
             Card(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '寫作小自評（選填，僅用於觀察個人成長）',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.mutedInk,
-                      ),
-                    ),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text('這篇筆記有形成我自己的觀點'),
-                      value: _note.formedOwnView ?? false,
-                      onChanged: (v) {
-                        setState(() => _note = _note.copyWith(formedOwnView: v));
-                        _onFieldChanged();
-                      },
-                    ),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text('我有把觀點連結到生活經驗'),
-                      value: _note.linkedLifeExperience ?? false,
-                      onChanged: (v) {
-                        setState(
-                          () => _note = _note.copyWith(linkedLifeExperience: v),
-                        );
-                        _onFieldChanged();
-                      },
-                    ),
-                  ],
-                ),
+              child: ExpansionTile(
+                title: const Text('寫作小自評（選填）'),
+                childrenPadding: const EdgeInsets.symmetric(horizontal: 14),
+                children: [
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('這篇筆記有形成我自己的觀點'),
+                    value: _note.formedOwnView ?? false,
+                    onChanged: (v) {
+                      setState(() => _note = _note.copyWith(formedOwnView: v));
+                      _onFieldChanged();
+                    },
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('我有把觀點連結到生活經驗'),
+                    value: _note.linkedLifeExperience ?? false,
+                    onChanged: (v) {
+                      setState(
+                        () => _note = _note.copyWith(linkedLifeExperience: v),
+                      );
+                      _onFieldChanged();
+                    },
+                  ),
+                ],
               ),
             ),
           ],
@@ -865,19 +804,16 @@ class _EditorPageState extends State<EditorPage> {
             ),
             child: Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _openCoach,
-                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                    label: const Text('請 AI 引導'),
-                  ),
+                TextButton(
+                  onPressed: () => _saveExplicit(status: NoteStatus.completed),
+                  child: const Text('完成筆記'),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: () => _saveExplicit(status: NoteStatus.completed),
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('完成筆記'),
+                    onPressed: _openCoach,
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                    label: Text(remote ? '下一步：產生文章' : 'AI 寫作教練'),
                   ),
                 ),
               ],
@@ -891,117 +827,43 @@ class _EditorPageState extends State<EditorPage> {
   Widget _buildPromptCard({
     required String fieldKey,
     required String stepLabel,
-    required String question,
     required String hint,
     required TextEditingController controller,
   }) {
-    final isExpanded = _expanded[fieldKey] ?? false;
-    final hasText = controller.text.trim().isNotEmpty;
-    final starters = _starterPrompts[fieldKey] ?? const [];
-
-    return Card(
-      child: Column(
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => setState(() {
-              _expanded[fieldKey] = !isExpanded;
-              _activeVoiceTarget = fieldKey;
-            }),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: hasText ? AppTheme.primarySoft : AppTheme.canvas,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      stepLabel,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: hasText ? AppTheme.primary : AppTheme.mutedInk,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      question,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '語音填入此欄位',
-                    onPressed: () {
-                      setState(() {
-                        _expanded[fieldKey] = true;
-                        _activeVoiceTarget = fieldKey;
-                      });
-                      _openVoiceInput(targetField: fieldKey);
-                    },
-                    icon: const Icon(Icons.mic_none_rounded, size: 19),
-                  ),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: AppTheme.mutedInk,
-                  ),
-                ],
-              ),
+    return TextField(
+      controller: controller,
+      minLines: 2,
+      maxLines: 6,
+      onTap: () => _activeVoiceTarget = fieldKey,
+      decoration: InputDecoration(
+        labelText: stepLabel,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        hintText: hint,
+        hintMaxLines: 2,
+        hintStyle: const TextStyle(color: AppTheme.mutedInk, fontSize: 14),
+        alignLabelWithHint: true,
+        suffixIcon: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: '語音填入此欄位',
+              onPressed: () {
+                _activeVoiceTarget = fieldKey;
+                _openVoiceInput(targetField: fieldKey);
+              },
+              icon: const Icon(Icons.mic_none_rounded, size: 20),
             ),
-          ),
-          if (isExpanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (starters.isNotEmpty) ...[
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final starter in starters)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6, bottom: 8),
-                              child: ActionChip(
-                                label: Text(
-                                  starter,
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                                backgroundColor: AppTheme.canvas,
-                                side: const BorderSide(color: AppTheme.border),
-                                onPressed: () =>
-                                    _insertStarter(controller, starter),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  TextField(
-                    controller: controller,
-                    maxLines: 5,
-                    minLines: 3,
-                    onTap: () => _activeVoiceTarget = fieldKey,
-                    decoration: InputDecoration(
-                      hintText: hint,
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                ],
-              ),
+            PopupMenuButton<String>(
+              tooltip: '插入開頭提示',
+              icon: const Icon(Icons.lightbulb_outline, size: 18),
+              onSelected: (starter) => _insertStarter(controller, starter),
+              itemBuilder: (_) => [
+                for (final starter in _starterPrompts[fieldKey]!)
+                  PopupMenuItem(value: starter, child: Text(starter)),
+              ],
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

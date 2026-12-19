@@ -105,7 +105,7 @@ class ReflectionData {
       parts.add('【觸動】\n${insight.trim()}');
     }
     if (feeling.trim().isNotEmpty) {
-      parts.add('【感受】\n${feeling.trim()}');
+      parts.add('【感謝／感受】\n${feeling.trim()}');
     }
     if (connection.trim().isNotEmpty) {
       parts.add('【連結】\n${connection.trim()}');
@@ -215,6 +215,29 @@ class LanguageSuggestion {
   }
 }
 
+enum StoryStyle {
+  fable('寓言故事'),
+  personal('第一人稱故事');
+
+  const StoryStyle(this.label);
+  final String label;
+}
+
+enum StoryTone {
+  warm('溫暖啟發型', '用貼近日常的語言，讓一個體貼的舉動帶出主角的領悟。'),
+  reflective('人生哲理型', '從一個兩難的選擇，帶讀者重新思考習以為常的看法。'),
+  growth('勵志成長型', '寫出受挫後如何調整做法，讓人看見一點一滴的進步。'),
+  healing('療癒陪伴型', '放慢節奏，讓主角感到被理解，容許難題暫時沒有答案。'),
+  literary('文學寓言型', '以一個清楚的意象串起伏筆與結尾，為讀者保留想像空間。');
+
+  const StoryTone(this.label, this.description);
+  final String label;
+  final String description;
+
+  String labelFor(StoryStyle? style) =>
+      this == StoryTone.warm && style == StoryStyle.fable ? '溫暖人生寓言' : label;
+}
+
 class CoachSession {
   const CoachSession({
     required this.id,
@@ -226,6 +249,10 @@ class CoachSession {
     required this.nextStep,
     this.includedLanguageFeedback = false,
     this.provider = 'local',
+    this.article,
+    this.articleLevel,
+    this.storyStyle,
+    this.storyTone,
     this.userDecision,
   });
 
@@ -238,13 +265,26 @@ class CoachSession {
   final String nextStep;
   final bool includedLanguageFeedback;
   final String provider;
+  final String? article;
+  final String? articleLevel;
+  final StoryStyle? storyStyle;
+  final StoryTone? storyTone;
+  String get draftTitle => '${articleLevel ?? ""}程度${storyStyle?.label ?? "閱讀心得"}草稿'
+      '${storyTone == null ? "" : " · ${storyTone!.labelFor(storyStyle)}"}';
   final String? userDecision;
+
+  static int articleLength(String text) =>
+      text.replaceAll(RegExp(r'\s'), '').runes.length;
 
   CoachSession copyWith({String? userDecision}) {
     return CoachSession(
       id: id,
       createdAt: createdAt,
       sourceText: sourceText,
+      article: article,
+      storyStyle: storyStyle,
+      storyTone: storyTone,
+      articleLevel: articleLevel,
       coreIdea: coreIdea,
       questions: questions,
       languageSuggestions: languageSuggestions,
@@ -256,42 +296,52 @@ class CoachSession {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'createdAt': createdAt.toIso8601String(),
-        'sourceText': sourceText,
-        'core_idea': coreIdea,
-        'questions': questions,
-        'language_suggestions':
-            languageSuggestions.map((e) => e.toJson()).toList(),
-        'next_step': nextStep,
-        'includedLanguageFeedback': includedLanguageFeedback,
-        'provider': provider,
-        'userDecision': userDecision,
-      };
+    'id': id,
+    'createdAt': createdAt.toIso8601String(),
+    'sourceText': sourceText,
+    if (article != null) 'article': article,
+    if (storyTone != null) 'storyTone': storyTone!.name,
+    if (storyStyle != null) 'storyStyle': storyStyle!.name,
+    if (articleLevel != null) 'articleLevel': articleLevel,
+    'core_idea': coreIdea,
+    'questions': questions,
+    'language_suggestions': languageSuggestions.map((e) => e.toJson()).toList(),
+    'next_step': nextStep,
+    'includedLanguageFeedback': includedLanguageFeedback,
+    'provider': provider,
+    'userDecision': userDecision,
+  };
 
   factory CoachSession.fromJson(Map<String, dynamic> json) {
     final rawQuestions = json['questions'];
     final rawSuggestions = json['language_suggestions'];
     return CoachSession(
       id: (json['id'] as String?) ?? '',
-      createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
+      createdAt:
+          DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
           DateTime.now(),
       sourceText: (json['sourceText'] as String?) ?? '',
-      coreIdea: (json['core_idea'] as String?) ??
-          (json['coreIdea'] as String?) ??
-          '',
+      article: json['article'] as String?,
+      storyTone: StoryTone.values.where((tone) => tone.name == json['storyTone']).firstOrNull,
+      storyStyle: switch (json['storyStyle']) {
+        'fable' => StoryStyle.fable,
+        'personal' => StoryStyle.personal,
+        _ => json['isStory'] == true ? StoryStyle.personal : null,
+      },
+      articleLevel: json['articleLevel'] as String?,
+      coreIdea:
+          (json['core_idea'] as String?) ?? (json['coreIdea'] as String?) ?? '',
       questions: rawQuestions is List
           ? rawQuestions.map((e) => e.toString()).toList()
           : const [],
       languageSuggestions: rawSuggestions is List
           ? rawSuggestions
-              .whereType<Map<String, dynamic>>()
-              .map(LanguageSuggestion.fromJson)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(LanguageSuggestion.fromJson)
+                .toList()
           : const [],
-      nextStep: (json['next_step'] as String?) ??
-          (json['nextStep'] as String?) ??
-          '',
+      nextStep:
+          (json['next_step'] as String?) ?? (json['nextStep'] as String?) ?? '',
       includedLanguageFeedback:
           (json['includedLanguageFeedback'] as bool?) ?? false,
       provider: (json['provider'] as String?) ?? 'local',

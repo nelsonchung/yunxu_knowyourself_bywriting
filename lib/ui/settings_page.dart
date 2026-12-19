@@ -119,7 +119,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    '預設為本機引導模式，完全離線運作。若要啟用外部 AI 模型，僅會在你主動點擊「請 AI 教練引導」時傳送選定文字。',
+                    '預設為本機引導模式，完全離線運作。若要啟用外部 AI 模型，僅會在你確認取得引導或產生文章時傳送選定文字。',
                     style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
                   ),
                   const SizedBox(height: 12),
@@ -181,9 +181,50 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: _modelNameCtrl,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: '模型名稱',
                         hintText: 'gpt-4o-mini',
+                        helperText: '可從右側選擇 OpenAI 模型，或直接輸入名稱',
+                        helperMaxLines: 2,
+                        suffixIcon: PopupMenuButton<String>(
+                          tooltip: '選擇模型',
+                          icon: const Icon(Icons.arrow_drop_down),
+                          onSelected: (model) => _modelNameCtrl.text = model,
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'gpt-6.3-astra',
+                              child: Text('GPT-6.3 Astra'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-6.2-sol',
+                              child: Text('GPT-6.2 Sol'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-6.1-terra',
+                              child: Text('GPT-6.1 Terra'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-6-luna',
+                              child: Text('GPT-6 Luna'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-4o-mini',
+                              child: Text('GPT-4o mini（預設）'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-5.4-mini',
+                              child: Text('GPT-5.4 mini'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-5.4',
+                              child: Text('GPT-5.4'),
+                            ),
+                            PopupMenuItem(
+                              value: 'gpt-5.5',
+                              child: Text('GPT-5.5'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),

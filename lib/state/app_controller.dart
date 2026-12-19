@@ -351,6 +351,11 @@ class AppController extends ChangeNotifier {
 
   Future<CoachSession> requestCoachFeedback({
     required ReadingNote note,
+    void Function(FableStage)? onStage,
+    bool limitStoryLength = false,
+    StoryStyle? storyStyle,
+    StoryTone storyTone = StoryTone.warm,
+    WritingLevel? articleLevel,
     required String selectedText,
     required bool includeLanguageFeedback,
   }) async {
@@ -360,6 +365,11 @@ class AppController extends ChangeNotifier {
     }
     return _coachService.requestFeedback(
       request: CoachRequest(
+        onStage: onStage,
+        limitStoryLength: limitStoryLength,
+        storyStyle: storyStyle,
+        storyTone: storyTone,
+        articleLevel: articleLevel,
         noteText: selectedText,
         bookTitle: note.bookTitle,
         quote: note.quote,

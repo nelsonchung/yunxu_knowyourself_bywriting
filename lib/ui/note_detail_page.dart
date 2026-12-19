@@ -69,9 +69,7 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
           controller: textCtrl,
           autofocus: true,
           maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: '例如：明天晨讀前先寫下昨天最記得的一句話',
-          ),
+          decoration: const InputDecoration(hintText: '例如：明天晨讀前先寫下昨天最記得的一句話'),
         ),
         actions: [
           TextButton(
@@ -189,6 +187,11 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                   ],
                 ),
               ],
+              const SizedBox(height: 16),
+              const Text(
+                '我的輸入',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
               if (note.quote != null && note.quote!.trim().isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Container(
@@ -223,13 +226,68 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                 ),
               ),
               const SizedBox(height: 12),
+              const Text(
+                'AI 教練輸出',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              if (note.coachSessions.isEmpty)
+                const Text('尚無輸出。請 AI 教練寫故事或提供引導後，結果會保存在這裡。'),
+              for (final session in note.coachSessions.reversed)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ExpansionTile(
+                    title: Text(
+                      _dateFmt.format(session.createdAt),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      session.article == null
+                          ? session.coreIdea
+                          : session.draftTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (session.article != null)
+                              SelectableText(session.article!)
+                            else ...[
+                              Text('核心觀點：${session.coreIdea}'),
+                              const SizedBox(height: 6),
+                              for (final q in session.questions)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Text('• $q'),
+                                ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '下一步：${session.nextStep}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppTheme.mutedInk,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => CoachPage(
-                      controller: widget.controller,
-                      note: note,
-                    ),
+                    builder: (_) =>
+                        CoachPage(controller: widget.controller, note: note),
                   ),
                 ),
                 icon: const Icon(Icons.auto_awesome_outlined, size: 18),
@@ -318,8 +376,9 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                             Expanded(
                               child: DropdownButtonFormField<int>(
                                 initialValue: safeA,
-                                decoration:
-                                    const InputDecoration(labelText: '比較版本 A'),
+                                decoration: const InputDecoration(
+                                  labelText: '比較版本 A',
+                                ),
                                 items: [
                                   for (var i = 0; i < revisions.length; i++)
                                     DropdownMenuItem(
@@ -341,8 +400,9 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                             Expanded(
                               child: DropdownButtonFormField<int>(
                                 initialValue: safeB,
-                                decoration:
-                                    const InputDecoration(labelText: '比較版本 B'),
+                                decoration: const InputDecoration(
+                                  labelText: '比較版本 B',
+                                ),
                                 items: [
                                   for (var i = 0; i < revisions.length; i++)
                                     DropdownMenuItem(
@@ -380,58 +440,6 @@ class _NoteDetailPageState extends State<NoteDetailPage> {
                     ),
                   ),
                 ),
-              if (note.coachSessions.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                const Text(
-                  'AI 教練歷史紀錄',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                for (final session in note.coachSessions.reversed)
-                  Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: ExpansionTile(
-                      title: Text(
-                        _dateFmt.format(session.createdAt),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        session.coreIdea,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('核心觀點：${session.coreIdea}'),
-                              const SizedBox(height: 6),
-                              for (final q in session.questions)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: Text('• $q'),
-                                ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '下一步：${session.nextStep}',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppTheme.mutedInk,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
             ],
           ),
         );

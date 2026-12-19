@@ -1,31 +1,36 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/note_models.dart';
+import '../services/coach_service.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
-
-class CoachPageResult {
-  const CoachPageResult({
-    required this.updatedNote,
-    this.insertedText,
-  });
-
-  final ReadingNote updatedNote;
-  final String? insertedText;
-}
+import 'settings_page.dart';
 
 class CoachPage extends StatefulWidget {
   const CoachPage({
     super.key,
     required this.controller,
     required this.note,
+    this.showLatest = true,
   });
 
   final AppController controller;
   final ReadingNote note;
+  final bool showLatest;
 
   @override
   State<CoachPage> createState() => _CoachPageState();
+}
+
+enum _CoachMode {
+  fable('寓言故事', StoryStyle.fable),
+  story('第一人稱故事', StoryStyle.personal),
+  essay('閱讀心得'),
+  guide('反思引導');
+
+  const _CoachMode(this.label, [this.style]);
+  final StoryStyle? style;
+  final String label;
 }
 
 class _CoachPageState extends State<CoachPage> {
@@ -33,7 +38,22 @@ class _CoachPageState extends State<CoachPage> {
   final TextEditingController _revisionController = TextEditingController();
 
   bool _includeLanguageFeedback = false;
+  WritingLevel _level = WritingLevel.senior;
+  _CoachMode _mode = _CoachMode.fable;
+  bool get _article => _mode != _CoachMode.guide;
+  StoryTone _tone = StoryTone.warm;
+  bool _limitStoryLength = false;
   bool _loading = false;
+  FableStage? _stage;
+  bool _showRevision = false;
+  final _scroll = ScrollController();
+  String get _summary => [
+    _mode.label,
+    if (_mode.style != null) _tone.labelFor(_mode.style),
+    if (_article) _level.label,
+    if (_article)
+      _mode.style != null && !_limitStoryLength ? '自然篇幅' : '600～800 字',
+  ].join(' / ');
   String? _errorMessage;
   CoachSession? _currentSession;
 
@@ -41,73 +61,28 @@ class _CoachPageState extends State<CoachPage> {
   void initState() {
     super.initState();
     _note = widget.note;
-    _revisionController.text = _note.primaryText;
-    if (_note.coachSessions.isNotEmpty) {
+    if (widget.controller.settings.aiMode.value == 'local') {
+      _mode = _CoachMode.guide;
+    }
+
+    if (widget.showLatest && _note.coachSessions.isNotEmpty) {
       _currentSession = _note.coachSessions.last;
     }
   }
 
   @override
   void dispose() {
+    _scroll.dispose();
     _revisionController.dispose();
     super.dispose();
   }
 
+  ReadingNote get _latestNote => widget.controller.notes.firstWhere(
+    (note) => note.id == _note.id,
+    orElse: () => _note,
+  );
+
   String get _sourceText => _note.primaryText.trim();
-
-  Future<bool> _confirmPrivacyIfRemote() async {
-    final mode = widget.controller.settings.aiMode;
-    if (mode.value == 'local') return true;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('傳送文字範圍確認'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '你將主動傳送以下內容給 ${mode.label} 進行思考引導（不會自動覆寫原始筆記）：',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 140),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.canvas,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.border),
-              ),
-              child: SingleChildScrollView(
-                child: Text(
-                  _sourceText,
-                  style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              '※ 僅包含書名、選填摘錄與這篇筆記文字。',
-              style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('同意並取得引導'),
-          ),
-        ],
-      ),
-    );
-    return confirmed ?? false;
-  }
 
   Future<void> _requestFeedback() async {
     if (_sourceText.isEmpty) {
@@ -117,11 +92,9 @@ class _CoachPageState extends State<CoachPage> {
       return;
     }
 
-    final ok = await _confirmPrivacyIfRemote();
-    if (!ok || !mounted) return;
-
     setState(() {
       _loading = true;
+      _stage = null;
       _errorMessage = null;
     });
 
@@ -129,11 +102,23 @@ class _CoachPageState extends State<CoachPage> {
       final session = await widget.controller.requestCoachFeedback(
         note: _note,
         selectedText: _sourceText,
-        includeLanguageFeedback: _includeLanguageFeedback,
+        onStage: (stage) {
+          if (!mounted || ModalRoute.of(context)?.isCurrent == false) {
+            throw const CoachException('已離開教練頁，停止後續請求。');
+          }
+          setState(() => _stage = stage);
+        },
+        limitStoryLength: _limitStoryLength,
+        storyStyle: _mode.style,
+        storyTone: _tone,
+        articleLevel: _article ? _level : null,
+        includeLanguageFeedback: !_article && _includeLanguageFeedback,
       );
 
-      final updated = _note.copyWith(
-        coachSessions: [..._note.coachSessions, session],
+      if (!mounted) return;
+      final latest = _latestNote;
+      final updated = latest.copyWith(
+        coachSessions: [...latest.coachSessions, session],
       );
       await widget.controller.saveNote(updated);
       if (!mounted) return;
@@ -141,6 +126,7 @@ class _CoachPageState extends State<CoachPage> {
         _note = updated;
         _currentSession = session;
       });
+      _scroll.jumpTo(0);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -155,21 +141,22 @@ class _CoachPageState extends State<CoachPage> {
     final current = _revisionController.text.trim();
     final appended = current.isEmpty ? text : '$current\n\n$text';
     setState(() {
+      _showRevision = true;
       _revisionController.text = appended;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已帶入下方修訂區，請用自己的話修改或補充。')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已帶入下方修訂區，請用自己的話修改或補充。')));
   }
 
   Future<void> _markDecision(String decision) async {
     final session = _currentSession;
     if (session == null) return;
     final updatedSession = session.copyWith(userDecision: decision);
-    final updatedSessions = _note.coachSessions
+    final latest = _latestNote;
+    final updatedSessions = latest.coachSessions
         .map((s) => s.id == session.id ? updatedSession : s)
         .toList();
-    final updatedNote = _note.copyWith(coachSessions: updatedSessions);
+    final updatedNote = latest.copyWith(coachSessions: updatedSessions);
     await widget.controller.saveNote(updatedNote);
     if (!mounted) return;
     setState(() {
@@ -178,9 +165,7 @@ class _CoachPageState extends State<CoachPage> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          decision == 'ignored' ? '已忽略本次建議，原始筆記不受影響。' : '已記錄你的決定。',
-        ),
+        content: Text(decision == 'ignored' ? '已忽略本次建議，原始筆記不受影響。' : '已記錄你的決定。'),
       ),
     );
   }
@@ -189,134 +174,211 @@ class _CoachPageState extends State<CoachPage> {
     final text = _revisionController.text.trim();
     if (text.isEmpty) return;
 
-    final originalSnapshot = widget.controller.createRevision(
-      _note,
-      label: _note.revisions.isEmpty ? '原始版本' : '修訂前版本',
+    final latest = _latestNote;
+    final versions = [
+      ...latest.revisions,
+      if (latest.revisions.isEmpty)
+        widget.controller.createRevision(latest, label: '原始版本'),
+    ];
+    // Only the revision snapshot contains the edited text.
+    final revision = widget.controller.createRevision(
+      latest.copyWith(mode: NoteMode.free, freeText: text),
+      label: '自行修訂版 #${versions.length}',
     );
-    final updatedNote = _note.copyWith(
-      mode: NoteMode.free,
-      freeText: text,
-      revisions: _note.revisions.isEmpty
-          ? [
-              originalSnapshot,
-              widget.controller.createRevision(
-                _note.copyWith(mode: NoteMode.free, freeText: text),
-                label: '自行修訂版 #1',
-              ),
-            ]
-          : [
-              ..._note.revisions,
-              widget.controller.createRevision(
-                _note.copyWith(mode: NoteMode.free, freeText: text),
-                label: '自行修訂版 #${_note.revisions.length}',
-              ),
-            ],
+    await widget.controller.saveNote(
+      latest.copyWith(revisions: [...versions, revision]),
     );
-    await widget.controller.saveNote(updatedNote);
     if (!mounted) return;
-    setState(() => _note = updatedNote);
-    Navigator.of(context).pop(
-      CoachPageResult(updatedNote: updatedNote, insertedText: text),
-    );
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final settings = widget.controller.settings;
+    final remote = settings.aiMode.value != 'local';
+    final preview = [
+      if (_note.bookTitle.trim().isNotEmpty) '書名／來源：${_note.bookTitle}',
+      if (_note.quote?.trim().isNotEmpty ?? false) '摘錄：${_note.quote}',
+      _sourceText,
+    ].join('\n\n');
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI 寫作教練'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Chip(
-              label: Text(
-                settings.aiMode.value == 'local' ? '離線引導' : settings.aiMode.label,
-                style: const TextStyle(fontSize: 11),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('AI 寫作教練')),
       body: ListView(
+        controller: _scroll,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppTheme.primarySoft,
-              borderRadius: BorderRadius.circular(14),
+          if (_currentSession != null) ...[
+            const Text(
+              'AI 教練輸出',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.psychology_outlined, color: AppTheme.primary, size: 20),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'AI 只負責提問與局部回饋，不會代替你思考，也不會自動覆寫原始筆記。',
-                    style: TextStyle(fontSize: 13, color: AppTheme.primary),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
+            const Text('已另存到筆記詳情，原文不變。'),
+            const SizedBox(height: 10),
+            _buildCoachResultCard(_currentSession!),
+            if (_showRevision) _buildRevision(),
+            const SizedBox(height: 20),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Text(
-                        '原始筆記內容（唯讀保護）',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        _note.displayTitle,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.mutedInk,
-                        ),
-                      ),
-                    ],
+                  const Text(
+                    '我的輸入（唯讀）',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    _sourceText.isEmpty ? '（尚無內容）' : _sourceText,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.6,
-                      color: AppTheme.ink,
-                    ),
-                  ),
+                  Text(preview, style: const TextStyle(height: 1.55)),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          if (!remote) ...[
+            const Text('目前可離線取得反思引導。連接 AI 後，就能產生文章。'),
+            OutlinedButton(
+              onPressed: _loading
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              SettingsPage(controller: widget.controller),
+                        ),
+                      );
+                      if (!mounted) return;
+                      if (widget.controller.settings.aiMode.value != 'local') {
+                        setState(() => _mode = _CoachMode.fable);
+                      }
+                    },
+              child: const Text('設定 AI 連線'),
+            ),
+          ],
           Card(
-            child: SwitchListTile(
-              title: const Text(
-                '同時查看文字修正與局部改寫示範',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            child: ExpansionTile(
+              title: Text(remote ? '調整文章設定' : '引導設定'),
+              subtitle: Text(
+                _summary,
+                style: const TextStyle(fontSize: 13, color: AppTheme.mutedInk),
               ),
-              subtitle: const Text(
-                '預設只產生核心觀點與深入思考問題',
-                style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-              ),
-              value: _includeLanguageFeedback,
-              onChanged: (v) => setState(() => _includeLanguageFeedback = v),
+              childrenPadding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+              children: [
+                if (remote) ...[
+                  DropdownButtonFormField<_CoachMode>(
+                    initialValue: _mode,
+                    decoration: const InputDecoration(labelText: '想請教練怎麼幫你？'),
+                    items: [
+                      for (final mode in _CoachMode.values)
+                        DropdownMenuItem(value: mode, child: Text(mode.label)),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (values) => setState(() {
+                            _mode = values!;
+                            _errorMessage = null;
+                          }),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_mode == _CoachMode.fable) ...[
+                  const Text('保留你的感受，虛構角色與情節，讓讀者從故事裡自己發現寓意。'),
+                  const SizedBox(height: 16),
+                ] else if (_mode == _CoachMode.story) ...[
+                  const Text('從你記得的一幕寫起，保留真實經歷。想像中的未來會清楚標明。'),
+                  const SizedBox(height: 16),
+                ],
+                if (_mode.style != null) ...[
+                  DropdownButtonFormField<StoryTone>(
+                    initialValue: _tone,
+                    decoration: InputDecoration(
+                      labelText: '故事風格',
+                      helperText: _tone.description,
+                      helperMaxLines: 3,
+                    ),
+                    items: [
+                      for (final tone in StoryTone.values)
+                        DropdownMenuItem(
+                          value: tone,
+                          child: Text(tone.labelFor(_mode.style)),
+                        ),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) => setState(() => _tone = value!),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<bool>(
+                    initialValue: _limitStoryLength,
+                    decoration: const InputDecoration(labelText: '故事篇幅'),
+                    items: const [
+                      DropdownMenuItem(value: false, child: Text('自然篇幅（不限字數）')),
+                      DropdownMenuItem(value: true, child: Text('600～800 字')),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) => setState(() => _limitStoryLength = value!),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_article)
+                  DropdownButtonFormField<WritingLevel>(
+                    initialValue: _level,
+                    decoration: InputDecoration(
+                      labelText: '寫作程度',
+                      helperText: _mode.style == null || _limitStoryLength
+                          ? '600～800 字，含標點、不含空白'
+                          : null,
+                    ),
+                    items: [
+                      for (final level in WritingLevel.values)
+                        DropdownMenuItem(
+                          value: level,
+                          child: Text(level.label),
+                        ),
+                    ],
+                    onChanged: _loading
+                        ? null
+                        : (value) => setState(() => _level = value!),
+                  )
+                else
+                  Card(
+                    child: SwitchListTile(
+                      title: const Text(
+                        '同時查看文字修正與局部改寫示範',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        '預設只產生核心觀點與深入思考問題',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.mutedInk,
+                        ),
+                      ),
+                      value: _includeLanguageFeedback,
+                      onChanged: (v) =>
+                          setState(() => _includeLanguageFeedback = v),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
+          if (CoachService.usesSolStages(settings, _mode.style)) ...[
+            const Text('GPT-6.2 Sol 將分四次請求完成創作與審稿，可能增加等待時間與 API 費用。只儲存定稿。'),
+            const SizedBox(height: 8),
+          ],
+          if (remote) ...[
+            Text(
+              '同意後，將透過「${settings.aiMode.label}」傳送上方「我的輸入」給 AI。結果另存，原文不變。',
+              style: const TextStyle(fontSize: 13, color: AppTheme.mutedInk),
+            ),
+            const SizedBox(height: 10),
+          ],
           FilledButton.icon(
             onPressed: _loading ? null : _requestFeedback,
             icon: _loading
@@ -331,7 +393,9 @@ class _CoachPageState extends State<CoachPage> {
                 : const Icon(Icons.auto_awesome_outlined),
             label: Text(
               _loading
-                  ? '思考引導產生中…'
+                  ? (_stage == null ? '產生中…' : '${_stage!.progress}…')
+                  : remote
+                  ? (_article ? '同意並產生${_mode.label}' : '同意並取得引導')
                   : (_currentSession == null ? '請 AI 教練引導' : '重新產生引導'),
             ),
           ),
@@ -342,84 +406,116 @@ class _CoachPageState extends State<CoachPage> {
               decoration: BoxDecoration(
                 color: AppTheme.accentSoft,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.accent.withValues(alpha: 0.4)),
+                border: Border.all(
+                  color: AppTheme.accent.withValues(alpha: 0.4),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _errorMessage!,
-                    style: const TextStyle(fontSize: 13, color: AppTheme.ink),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _loading ? null : _requestFeedback,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('重試'),
-                  ),
-                ],
+              child: Text(
+                _errorMessage!,
+                style: const TextStyle(fontSize: 13, color: AppTheme.ink),
               ),
             ),
           ],
-          if (_currentSession != null) ...[
-            const SizedBox(height: 20),
-            _buildCoachResultCard(_currentSession!),
-          ],
-          const SizedBox(height: 20),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '自行修訂區（儲存為修訂版本，不覆蓋原始版）',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    '可以複製上方問題或局部建議來補充，或直接用自己的話重写一段。',
-                    style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _revisionController,
-                    maxLines: 8,
-                    decoration: const InputDecoration(
-                      hintText: '在這裡整理你的修訂版本…',
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.of(context).pop(
-                            CoachPageResult(updatedNote: _note),
-                          ),
-                          child: const Text('返回原筆記'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _saveSelfRevision,
-                          child: const Text('存成修訂版'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
+  Widget _buildRevision() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '另存修訂版',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            '修訂版會另外存入筆記詳情的版本紀錄，保留你的輸入和 AI 原稿。',
+            style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _revisionController,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: '在這裡整理你的修訂版本…',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('返回原筆記'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: _loading ? null : _saveSelfRevision,
+                  child: const Text('存成修訂版'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
   Widget _buildCoachResultCard(CoachSession session) {
+    final article = session.article;
+    if (article != null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${session.draftTitle} · ${CoachSession.articleLength(article)} 字',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              SelectableText(article, style: const TextStyle(height: 1.7)),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () async {
+                  if (_revisionController.text.isNotEmpty &&
+                      _revisionController.text != article) {
+                    final replace = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('取代修訂區尚未儲存的文字？'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('取消'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('取代'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (replace != true || !mounted) return;
+                  }
+                  setState(() => _showRevision = true);
+                  _revisionController.text = article;
+                },
+                child: const Text('帶入下方修訂區'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -428,8 +524,11 @@ class _CoachPageState extends State<CoachPage> {
           children: [
             Row(
               children: [
-                const Icon(Icons.lightbulb_outline_rounded,
-                    color: AppTheme.accent, size: 20),
+                const Icon(
+                  Icons.lightbulb_outline_rounded,
+                  color: AppTheme.accent,
+                  size: 20,
+                ),
                 const SizedBox(width: 6),
                 const Text(
                   '教練回饋（僅供參考，非評分）',
@@ -437,7 +536,7 @@ class _CoachPageState extends State<CoachPage> {
                 ),
                 const Spacer(),
                 TextButton(
-                  onPressed: () => _markDecision('ignored'),
+                  onPressed: _loading ? null : () => _markDecision('ignored'),
                   child: const Text('忽略本次'),
                 ),
               ],

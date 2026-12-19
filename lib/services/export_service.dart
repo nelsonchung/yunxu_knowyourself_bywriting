@@ -58,50 +58,51 @@ class ExportService {
     }
     buffer.writeln();
 
+    buffer.writeln('### 我的輸入');
     if (note.quote != null && note.quote!.trim().isNotEmpty) {
-      buffer.writeln('### 原文摘錄');
+      buffer.writeln('#### 原文摘錄');
       buffer.writeln('> ${note.quote!.trim().replaceAll('\n', '\n> ')}');
       buffer.writeln();
     }
 
     if (note.mode == NoteMode.guided || !note.reflection.isEmpty) {
       if (note.reflection.insight.trim().isNotEmpty) {
-        buffer.writeln('### 觸動：我看到了什麼');
+        buffer.writeln('#### 觸動：我看到了什麼');
         buffer.writeln(note.reflection.insight.trim());
         buffer.writeln();
       }
       if (note.reflection.feeling.trim().isNotEmpty) {
-        buffer.writeln('### 感受：為什麼有感覺');
+        buffer.writeln('#### 感謝／感受');
         buffer.writeln(note.reflection.feeling.trim());
         buffer.writeln();
       }
       if (note.reflection.connection.trim().isNotEmpty) {
-        buffer.writeln('### 連結：想到哪些經驗');
+        buffer.writeln('#### 連結：想到哪些經驗');
         buffer.writeln(note.reflection.connection.trim());
         buffer.writeln();
       }
       if (note.reflection.action.trim().isNotEmpty) {
-        buffer.writeln('### 行動：可以改變什麼');
+        buffer.writeln('#### 行動：可以改變什麼');
         buffer.writeln(note.reflection.action.trim());
         buffer.writeln();
       }
     }
 
     if (note.freeText.trim().isNotEmpty) {
-      buffer.writeln('### 自由寫作');
+      buffer.writeln('#### 自由寫作');
       buffer.writeln(note.freeText.trim());
       buffer.writeln();
     }
 
     if (note.originalTranscript != null &&
         note.originalTranscript!.trim().isNotEmpty) {
-      buffer.writeln('### 原始語音轉錄');
+      buffer.writeln('#### 原始語音轉錄');
       buffer.writeln(note.originalTranscript!.trim());
       buffer.writeln();
     }
 
     if (note.actions.isNotEmpty) {
-      buffer.writeln('### 行動追蹤');
+      buffer.writeln('#### 行動追蹤');
       for (final action in note.actions) {
         buffer.writeln('- [${action.status.label}] ${action.content}');
         if (action.reflectionNote.trim().isNotEmpty) {
@@ -115,16 +116,22 @@ class ExportService {
       buffer.writeln('### 修訂版本紀錄（共 ${note.revisions.length} 版）');
       for (final rev in note.revisions) {
         buffer.writeln(
-          '- ${rev.label}（${_dateFmt.format(rev.createdAt)}）',
+          '#### ${rev.label}（${_dateFmt.format(rev.createdAt)}）',
         );
+        buffer.writeln(rev.snapshotText);
       }
       buffer.writeln();
     }
 
     if (note.coachSessions.isNotEmpty) {
-      buffer.writeln('### AI 教練紀錄（共 ${note.coachSessions.length} 次）');
+      buffer.writeln('### AI 教練輸出（共 ${note.coachSessions.length} 次）');
       for (final session in note.coachSessions) {
         buffer.writeln('- 時間：${_dateFmt.format(session.createdAt)}');
+        if (session.article != null) {
+          buffer.writeln('#### ${session.draftTitle}');
+          buffer.writeln(session.article);
+          continue;
+        }
         buffer.writeln('  - 核心觀點：${session.coreIdea}');
         for (final q in session.questions) {
           buffer.writeln('  - 提問：$q');

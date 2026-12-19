@@ -36,7 +36,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       description: '不需要先填書名、頁碼、標籤。打開寫作頁，直接說出或寫下一個觸動；如果想補充，再點開下方的「起手式」或來源欄位。',
       accentColor: AppTheme.accent,
       bullets: [
-        '四個步驟（觸動／感受／連結／行動）都可略過',
+        '四個步驟（觸動／感謝或感受／連結／行動）都可略過',
         '不想用筆打字時，直接按麥克風用說的',
         '會自動暫存，重開 App 也不會不見',
       ],
@@ -45,7 +45,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       icon: Icons.psychology_outlined,
       eyebrow: 'AI 與回顧的好處',
       title: 'AI 只負責追問，\n讓你的想法更清楚',
-      description: '卡住時可請 AI 教練提出 1～2 個深入問題（內建離線模式，免設定也能用），不會幫你代寫，也不會蓋掉你的原始文字。',
+      description: '卡住時可請 AI 教練提出 1～2 個深入問題（內建離線模式，免設定也能用），連線後也能產生文章草稿，也不會蓋掉你的原始文字。',
       accentColor: AppTheme.primary,
       bullets: [
         '原始版與修訂版並列比較，看見想法怎麼演進',

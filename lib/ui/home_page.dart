@@ -117,7 +117,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    '先寫下一個有感觸的念頭，\n不用先填書名。',
+                    '寫下你的感觸，\n讓 AI 教練寫成一篇文章。',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -127,7 +127,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    '四個問題都可略過，只有一句話也算完成。',
+                    '從一句話開始。你的原文和 AI 文章會分開保存。',
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 18),
@@ -142,7 +142,7 @@ class _HomePageState extends State<HomePage> {
                           onPressed: () =>
                               _openEditor(context, mode: NoteMode.guided),
                           icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('開始文字寫作'),
+                          label: const Text('寫下想法'),
                         ),
                       ),
                       const SizedBox(width: 10),

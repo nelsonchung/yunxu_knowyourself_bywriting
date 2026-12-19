@@ -44,11 +44,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
     _OnboardingSlideData(
       icon: Icons.psychology_outlined,
       eyebrow: 'AI 與回顧的好處',
-      title: 'AI 只負責追問，\n讓你的想法更清楚',
-      description: '卡住時可請 AI 教練提出 1～2 個深入問題（內建離線模式，免設定也能用），連線後也能產生文章草稿，也不會蓋掉你的原始文字。',
+      title: '讓想法長出故事，\n陪你看見自己的感受',
+      description: '寫完後可請 AI 教練提問引導（內建離線模式），連線後也能將你的感觸寫成寓言故事、第一人稱故事或閱讀心得，並另存結果、保留你的原始筆記。',
       accentColor: AppTheme.primary,
       bullets: [
-        '原始版與修訂版並列比較，看見想法怎麼演進',
+        '每次 AI 輸出都會保存，原始筆記與修訂版互不覆蓋',
         '每週回顧反覆出現的主題標籤與小行動',
         '資料只存在你的手機，隨時可匯出備份',
       ],

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yunxu_knowyourself_bywriting/data/note_repository.dart';
 import 'package:yunxu_knowyourself_bywriting/data/settings_service.dart';
@@ -12,7 +11,10 @@ import 'package:yunxu_knowyourself_bywriting/services/export_service.dart';
 import 'package:yunxu_knowyourself_bywriting/state/app_controller.dart';
 
 class _TestSettingsService extends SettingsService {
-  AppSettings _settings = const AppSettings();
+  _TestSettingsService({AppSettings? initial})
+      : _settings = initial ?? const AppSettings(onboardingCompleted: true);
+
+  AppSettings _settings;
 
   @override
   Future<AppSettings> load() async => _settings;
@@ -147,7 +149,34 @@ void main() {
   });
 
   group('AppController & Home UI smoke test', () {
-    testWidgets('shows home screen, creates note and navigates to editor',
+    testWidgets('shows onboarding on first launch and loads sample note',
+        (WidgetTester tester) async {
+      final repo = InMemoryNoteRepository();
+      final controller = AppController(
+        repository: repo,
+        settingsService: _TestSettingsService(
+          initial: const AppSettings(onboardingCompleted: false),
+        ),
+      );
+      await controller.initialize();
+
+      await tester.pumpWidget(ReadingWritingApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.text('為什麼要記這些？'), findsOneWidget);
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('載入一篇範例筆記並開始'));
+      await tester.pumpAndSettle();
+
+      expect(controller.settings.onboardingCompleted, isTrue);
+      expect(controller.notes.length, 1);
+      expect(find.text('重溫過去的自己'), findsOneWidget);
+    });
+
+    testWidgets('shows home screen, creates note with starter & completion card',
         (WidgetTester tester) async {
       final repo = InMemoryNoteRepository([
         ReadingNote(
@@ -170,6 +199,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('認知覺醒'), findsWidgets);
+      expect(find.text('重溫過去的自己'), findsOneWidget);
       expect(find.text('開始文字寫作'), findsOneWidget);
       expect(find.text('1 篇'), findsOneWidget);
 
@@ -177,19 +207,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('四步驟引導'), findsOneWidget);
-      expect(find.text('自由寫作'), findsOneWidget);
       expect(find.text('我看到了什麼？'), findsOneWidget);
-
-      // Verify empty fields are allowed & completing works smoothly.
-      await tester.enterText(
-        find.widgetWithText(TextField, '書名'),
-        '原子習慣',
+      expect(
+        find.text('補充來源資訊（選填）', skipOffstage: false),
+        findsOneWidget,
       );
+
+      // Tap a one-tap starter prompt chip.
+      await tester.tap(find.text('讓我停下來的一句話是：'));
+      await tester.pumpAndSettle();
+
+      // Complete note and verify completion summary card appears.
       await tester.tap(find.text('完成筆記'));
       await tester.pumpAndSettle();
 
+      expect(find.text('完成！今天的思考已收進筆記庫'), findsOneWidget);
+      await tester.tap(find.text('回到首頁'));
+      await tester.pumpAndSettle();
+
       expect(controller.notes.length, 2);
-      expect(controller.notes.first.bookTitle, '原子習慣');
       expect(controller.notes.first.status, NoteStatus.completed);
     });
   });

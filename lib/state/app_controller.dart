@@ -64,6 +64,95 @@ class AppController extends ChangeNotifier {
 
   ReadingNote? get latestNote => _notes.isEmpty ? null : _notes.first;
 
+  List<ReadingNote> get flashbackCandidates => _notes
+      .where(
+        (n) =>
+            n.reflection.insight.trim().isNotEmpty ||
+            n.freeText.trim().isNotEmpty ||
+            (n.quote?.trim().isNotEmpty ?? false),
+      )
+      .toList();
+
+  Future<void> completeOnboarding({bool loadSample = false}) async {
+    if (loadSample && _notes.isEmpty) {
+      await addSampleNote();
+    }
+    await updateSettings(_settings.copyWith(onboardingCompleted: true));
+  }
+
+  Future<void> reopenOnboarding() async {
+    await updateSettings(_settings.copyWith(onboardingCompleted: false));
+  }
+
+  Future<ReadingNote> addSampleNote() async {
+    final now = DateTime.now();
+    final earlier = now.subtract(const Duration(minutes: 15));
+    const initialInsight = '讀書不需要記住所有內容，只要抓住一個能讓自己停下來的觀點。';
+    const revisedText =
+        '【觸動】\n讀書不需要記住所有內容，只要抓住一個能讓自己停下來的觀點。\n\n'
+        '【感受】\n看完鬆了一口氣，以前總覺得沒做完整摘要就是白讀。\n\n'
+        '【連結】\n上個月買了三本書都卡在第二章，因為給自己太多「必須讀完記熟」的壓力。\n\n'
+        '【行動】\n這週讀完一個章節後，只寫下 1 句觸動，不再強迫整理全書重點。';
+
+    final sample = ReadingNote(
+      id: _uuid.v4(),
+      createdAt: earlier,
+      updatedAt: now,
+      sourceType: SourceType.book,
+      bookTitle: '認知覺醒（範例筆記）',
+      page: '42',
+      quote: '閱讀不是為了記住整本書，而是讓某一句話真正走進生活。',
+      mode: NoteMode.guided,
+      reflection: const ReflectionData(
+        insight: initialInsight,
+        feeling: '看完鬆了一口氣，以前總覺得沒做完整摘要就是白讀。',
+        connection: '上個月買了三本書都卡在第二章，因為給自己太多「必須讀完記熟」的壓力。',
+        action: '這週讀完一個章節後，只寫下 1 句觸動，不再強迫整理全書重點。',
+      ),
+      tags: const ['範例', '閱讀習慣'],
+      status: NoteStatus.completed,
+      revisions: [
+        NoteRevision(
+          id: _uuid.v4(),
+          createdAt: earlier,
+          label: '原始版本',
+          snapshotText: '【觸動】\n$initialInsight',
+          reflection: const ReflectionData(insight: initialInsight),
+          freeText: '',
+          mode: NoteMode.guided,
+        ),
+        NoteRevision(
+          id: _uuid.v4(),
+          createdAt: now,
+          label: '補充連結後版本',
+          snapshotText: revisedText,
+          reflection: const ReflectionData(
+            insight: initialInsight,
+            feeling: '看完鬆了一口氣，以前總覺得沒做完整摘要就是白讀。',
+            connection: '上個月買了三本書都卡在第二章，因為給自己太多「必須讀完記熟」的壓力。',
+            action: '這週讀完一個章節後，只寫下 1 句觸動，不再強迫整理全書重點。',
+          ),
+          freeText: '',
+          mode: NoteMode.guided,
+        ),
+      ],
+      actions: [
+        ActionItem(
+          id: _uuid.v4(),
+          content: '這週讀完一個章節後，只寫下 1 句觸動',
+          status: ActionStatus.inProgress,
+          reviewDate: now.add(const Duration(days: 3)),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+      formedOwnView: true,
+      linkedLifeExperience: true,
+    );
+    await saveNote(sample);
+    return sample;
+  }
+
   List<String> get allBookTitles {
     final set = <String>{};
     for (final n in _notes) {

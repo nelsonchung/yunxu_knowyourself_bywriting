@@ -29,6 +29,7 @@ class AppSettings {
     this.reminderHour = 21,
     this.reminderMinute = 0,
     this.practiceStartDate,
+    this.onboardingCompleted = false,
   });
 
   final AiProviderMode aiMode;
@@ -40,6 +41,7 @@ class AppSettings {
   final int reminderHour;
   final int reminderMinute;
   final DateTime? practiceStartDate;
+  final bool onboardingCompleted;
 
   int get currentPracticeWeek {
     if (practiceStartDate == null) return 1;
@@ -62,6 +64,7 @@ class AppSettings {
     int? reminderHour,
     int? reminderMinute,
     DateTime? practiceStartDate,
+    bool? onboardingCompleted,
   }) {
     return AppSettings(
       aiMode: aiMode ?? this.aiMode,
@@ -73,6 +76,7 @@ class AppSettings {
       reminderHour: reminderHour ?? this.reminderHour,
       reminderMinute: reminderMinute ?? this.reminderMinute,
       practiceStartDate: practiceStartDate ?? this.practiceStartDate,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
 }
@@ -90,6 +94,7 @@ class SettingsService {
   static const _kReminderHour = 'reminder_hour';
   static const _kReminderMinute = 'reminder_minute';
   static const _kPracticeStartDate = 'practice_start_date';
+  static const _kOnboardingCompleted = 'onboarding_completed';
   static const _kApiKey = 'ai_coach_api_key';
 
   final FlutterSecureStorage _secureStorage;
@@ -114,6 +119,7 @@ class SettingsService {
       reminderHour: prefs.getInt(_kReminderHour) ?? 21,
       reminderMinute: prefs.getInt(_kReminderMinute) ?? 0,
       practiceStartDate: startDate,
+      onboardingCompleted: prefs.getBool(_kOnboardingCompleted) ?? false,
     );
   }
 
@@ -126,6 +132,7 @@ class SettingsService {
     await prefs.setBool(_kReminderEnabled, settings.reminderEnabled);
     await prefs.setInt(_kReminderHour, settings.reminderHour);
     await prefs.setInt(_kReminderMinute, settings.reminderMinute);
+    await prefs.setBool(_kOnboardingCompleted, settings.onboardingCompleted);
     if (settings.practiceStartDate != null) {
       await prefs.setString(
         _kPracticeStartDate,

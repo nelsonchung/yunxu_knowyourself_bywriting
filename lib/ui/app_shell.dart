@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/app_controller.dart';
 import 'home_page.dart';
 import 'library_page.dart';
+import 'onboarding_page.dart';
 import 'review_page.dart';
 import 'settings_page.dart';
 
@@ -27,6 +28,10 @@ class _AppShellState extends State<AppShell> {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
+        }
+
+        if (!widget.controller.settings.onboardingCompleted) {
+          return OnboardingPage(controller: widget.controller);
         }
 
         final pages = [

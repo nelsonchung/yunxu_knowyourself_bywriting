@@ -44,14 +44,38 @@ class _EditorPageState extends State<EditorPage> {
   Timer? _autoSaveTimer;
   bool _saving = false;
   bool _dirty = false;
+  bool _sourceExpanded = false;
   String? _saveStatusText;
   String _activeVoiceTarget = 'insight';
 
   final Map<String, bool> _expanded = {
     'insight': true,
-    'feeling': true,
+    'feeling': false,
     'connection': false,
     'action': false,
+  };
+
+  static const Map<String, List<String>> _starterPrompts = {
+    'insight': [
+      '讓我停下來的一句話是：',
+      '我原本以為…，現在發現：',
+      '最值得記住的重點是：',
+    ],
+    'feeling': [
+      '這讓我鬆了一口氣，因為…',
+      '我有點不認同的地方是…',
+      '看到這裡覺得很被戳中，因為…',
+    ],
+    'connection': [
+      '這讓我想起上次…',
+      '我平常的習慣剛好是…',
+      '在工作／生活裡遇過類似情況：',
+    ],
+    'action': [
+      '這週我想試一個小改變：',
+      '下次遇到類似情況，我先…',
+      '明天花五分鐘實驗：',
+    ],
   };
 
   @override
@@ -59,6 +83,10 @@ class _EditorPageState extends State<EditorPage> {
     super.initState();
     _note = widget.initialNote ??
         widget.controller.createNewDraft(mode: widget.initialMode);
+
+    _sourceExpanded = _note.bookTitle.trim().isNotEmpty ||
+        (_note.quote?.trim().isNotEmpty ?? false) ||
+        _note.tags.isNotEmpty;
 
     _bookController = TextEditingController(text: _note.bookTitle);
     _pageController = TextEditingController(text: _note.page ?? '');
@@ -70,6 +98,16 @@ class _EditorPageState extends State<EditorPage> {
     _actionController = TextEditingController(text: _note.reflection.action);
     _freeTextController = TextEditingController(text: _note.freeText);
     _tagController = TextEditingController();
+
+    if (_feelingController.text.trim().isNotEmpty) {
+      _expanded['feeling'] = true;
+    }
+    if (_connectionController.text.trim().isNotEmpty) {
+      _expanded['connection'] = true;
+    }
+    if (_actionController.text.trim().isNotEmpty) {
+      _expanded['action'] = true;
+    }
 
     for (final c in [
       _bookController,
@@ -163,7 +201,6 @@ class _EditorPageState extends State<EditorPage> {
     _autoSaveTimer?.cancel();
     var current = _buildCurrentNote(statusOverride: status);
 
-    // Automatically record an original snapshot the first time a note is saved with content.
     if (current.hasMeaningfulContent && current.revisions.isEmpty) {
       final initialRev = widget.controller.createRevision(
         current,
@@ -172,7 +209,7 @@ class _EditorPageState extends State<EditorPage> {
       current = current.copyWith(revisions: [initialRev]);
     }
 
-    // Create an action item if the user wrote one and hasn't tracked it yet.
+    var addedAction = false;
     final actionText = current.reflection.action.trim();
     if (status == NoteStatus.completed && actionText.isNotEmpty) {
       final exists = current.actions.any((a) => a.content == actionText);
@@ -183,6 +220,7 @@ class _EditorPageState extends State<EditorPage> {
             widget.controller.createActionItem(actionText),
           ],
         );
+        addedAction = true;
       }
     }
 
@@ -195,18 +233,110 @@ class _EditorPageState extends State<EditorPage> {
       _saveStatusText = status == NoteStatus.draft ? '草稿已儲存' : '筆記已完成';
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          status == NoteStatus.draft
-              ? '草稿已安全儲存在本機'
-              : '已完成這篇筆記，感謝你花時間思考。',
-        ),
-      ),
+    if (status == NoteStatus.draft) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('草稿已安全儲存在本機')),
+      );
+      return;
+    }
+
+    // Show immediate payoff summary after completing a note.
+    final next = await _showCompletionSummary(
+      note: current,
+      addedAction: addedAction,
     );
-    if (status == NoteStatus.completed) {
+    if (!mounted) return;
+    if (next == 'coach') {
+      await _openCoach();
+    } else {
       Navigator.of(context).pop(true);
     }
+  }
+
+  Future<String?> _showCompletionSummary({
+    required ReadingNote note,
+    required bool addedAction,
+  }) {
+    final highlights = <String>[
+      if (note.reflection.insight.trim().isNotEmpty ||
+          note.freeText.trim().isNotEmpty)
+        '留住了 1 個屬於自己的觀點',
+      if (note.reflection.feeling.trim().isNotEmpty) '記下了當下的感受線索',
+      if (note.reflection.connection.trim().isNotEmpty) '連結到自己的生活經驗',
+      if (addedAction) '已將你的想法加入「行動追蹤」',
+      if (note.tags.isNotEmpty) '歸類到 ${note.tags.map((t) => '#$t').join(' ')}',
+    ];
+    if (highlights.isEmpty) {
+      highlights.add('先跨出第一步，之後隨時都能回來補充');
+    }
+
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Row(
+          children: [
+            Icon(Icons.check_circle_rounded, color: AppTheme.primary),
+            SizedBox(width: 8),
+            Text('完成！今天的思考已收進筆記庫'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '你剛幫未來的自己留下了：',
+              style: TextStyle(fontSize: 13.5, color: AppTheme.mutedInk),
+            ),
+            const SizedBox(height: 10),
+            for (final h in highlights)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.auto_awesome_outlined,
+                      size: 16,
+                      color: AppTheme.accent,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(h, style: const TextStyle(fontSize: 14)),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop('home'),
+            child: const Text('回到首頁'),
+          ),
+          if (note.primaryText.trim().isNotEmpty)
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).pop('coach'),
+              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: const Text('讓 AI 追問一題'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _insertStarter(TextEditingController controller, String starter) {
+    final current = controller.text.trim();
+    if (current.isEmpty) {
+      controller.text = starter;
+    } else {
+      controller.text = '$current\n$starter';
+    }
+    controller.selection = TextSelection.fromPosition(
+      TextPosition(offset: controller.text.length),
+    );
+    _onFieldChanged();
   }
 
   Future<void> _openVoiceInput({String? targetField}) async {
@@ -312,6 +442,9 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     final previewNote = _buildCurrentNote();
     final charCount = previewNote.wordCount;
+    final sourceSummary = _bookController.text.trim().isNotEmpty
+        ? _bookController.text.trim()
+        : '書名、頁碼、摘錄與標籤（全部可留白）';
 
     return PopScope(
       canPop: true,
@@ -322,7 +455,7 @@ class _EditorPageState extends State<EditorPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_note.sourceType == SourceType.book ? '閱讀思考筆記' : '生活觀察筆記'),
+          title: const Text('寫下一個想法'),
           actions: [
             IconButton(
               tooltip: '語音輸入',
@@ -341,7 +474,7 @@ class _EditorPageState extends State<EditorPage> {
             Row(
               children: [
                 Text(
-                  '$charCount 字（無最低字數限制）',
+                  '$charCount 字・寫一句也算完成',
                   style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
                 ),
                 const Spacer(),
@@ -357,132 +490,7 @@ class _EditorPageState extends State<EditorPage> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text('閱讀筆記'),
-                          selected: _note.sourceType == SourceType.book,
-                          onSelected: (_) {
-                            setState(() {
-                              _note = _note.copyWith(sourceType: SourceType.book);
-                            });
-                            _onFieldChanged();
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          label: const Text('生活觀察'),
-                          selected: _note.sourceType == SourceType.life,
-                          onSelected: (_) {
-                            setState(() {
-                              _note = _note.copyWith(sourceType: SourceType.life);
-                            });
-                            _onFieldChanged();
-                          },
-                        ),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: _pickDate,
-                          icon: const Icon(Icons.calendar_today_outlined, size: 15),
-                          label: Text(_dateFmt.format(_note.createdAt)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: TextField(
-                            controller: _bookController,
-                            decoration: InputDecoration(
-                              labelText: _note.sourceType == SourceType.book
-                                  ? '書名'
-                                  : '主題／情境',
-                              hintText: _note.sourceType == SourceType.book
-                                  ? '例如：認知覺醒'
-                                  : '例如：晨間散步',
-                            ),
-                          ),
-                        ),
-                        if (_note.sourceType == SourceType.book) ...[
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 1,
-                            child: TextField(
-                              controller: _pageController,
-                              decoration: const InputDecoration(
-                                labelText: '頁碼',
-                                hintText: '選填',
-                              ),
-                              keyboardType: TextInputType.text,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _quoteController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: '原文摘錄（選填）',
-                        hintText: '讓你停下來的一句話…',
-                        alignLabelWithHint: true,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        for (final tag in _note.tags)
-                          InputChip(
-                            label: Text('#$tag'),
-                            onDeleted: () {
-                              setState(() {
-                                _note = _note.copyWith(
-                                  tags: _note.tags.where((t) => t != tag).toList(),
-                                );
-                              });
-                              _onFieldChanged();
-                            },
-                          ),
-                        SizedBox(
-                          width: 130,
-                          child: TextField(
-                            controller: _tagController,
-                            decoration: const InputDecoration(
-                              hintText: '新增標籤…',
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                            ),
-                            onSubmitted: _addTag,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '加入標籤',
-                          onPressed: () => _addTag(_tagController.text),
-                          icon: const Icon(Icons.add_circle_outline, size: 20),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             SegmentedButton<NoteMode>(
               segments: const [
                 ButtonSegment(
@@ -510,31 +518,31 @@ class _EditorPageState extends State<EditorPage> {
                 fieldKey: 'insight',
                 stepLabel: '1. 觸動',
                 question: '我看到了什麼？',
-                hint: '寫下一個有感觸的觀點即可，不需要記住整本書。',
+                hint: '不用記住整本書，直接寫下剛剛最有感覺的一個觀點…',
                 controller: _insightController,
               ),
               const SizedBox(height: 10),
               _buildPromptCard(
                 fieldKey: 'feeling',
-                stepLabel: '2. 感受',
+                stepLabel: '2. 感受（選填）',
                 question: '為什麼有感覺？',
-                hint: '這個觀點讓我想起什麼情緒、疑問或共鳴？（可略過）',
+                hint: '這個觀點讓我想起什麼情緒、疑問或共鳴？',
                 controller: _feelingController,
               ),
               const SizedBox(height: 10),
               _buildPromptCard(
                 fieldKey: 'connection',
-                stepLabel: '3. 連結',
+                stepLabel: '3. 連結（選填）',
                 question: '想到哪些經驗？',
-                hint: '連結到生活、工作或過去的某件事。（可略過）',
+                hint: '連結到生活、工作或過去的某件事。',
                 controller: _connectionController,
               ),
               const SizedBox(height: 10),
               _buildPromptCard(
                 fieldKey: 'action',
-                stepLabel: '4. 行動',
+                stepLabel: '4. 行動（選填）',
                 question: '可以改變什麼？',
-                hint: '一個小小可以嘗試的改變。完成筆記後會加入行動追蹤。（可略過）',
+                hint: '一個小小可以嘗試的改變，完成後會自動加入行動追蹤。',
                 controller: _actionController,
               ),
             ] else ...[
@@ -576,6 +584,202 @@ class _EditorPageState extends State<EditorPage> {
                 ),
               ),
             ],
+            const SizedBox(height: 14),
+            // Source metadata tucked below the writing canvas so users start thinking immediately.
+            Card(
+              child: Column(
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () =>
+                        setState(() => _sourceExpanded = !_sourceExpanded),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.menu_book_outlined,
+                            size: 19,
+                            color: AppTheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '補充來源資訊（選填）',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  sourceSummary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.mutedInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            _sourceExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            color: AppTheme.mutedInk,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_sourceExpanded)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Divider(height: 16),
+                          Row(
+                            children: [
+                              ChoiceChip(
+                                label: const Text('閱讀筆記'),
+                                selected: _note.sourceType == SourceType.book,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _note = _note.copyWith(
+                                      sourceType: SourceType.book,
+                                    );
+                                  });
+                                  _onFieldChanged();
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                              ChoiceChip(
+                                label: const Text('生活觀察'),
+                                selected: _note.sourceType == SourceType.life,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _note = _note.copyWith(
+                                      sourceType: SourceType.life,
+                                    );
+                                  });
+                                  _onFieldChanged();
+                                },
+                              ),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: _pickDate,
+                                icon: const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 15,
+                                ),
+                                label: Text(_dateFmt.format(_note.createdAt)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: TextField(
+                                  controller: _bookController,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        _note.sourceType == SourceType.book
+                                            ? '書名'
+                                            : '主題／情境',
+                                    hintText:
+                                        _note.sourceType == SourceType.book
+                                            ? '例如：認知覺醒'
+                                            : '例如：晨間散步',
+                                  ),
+                                ),
+                              ),
+                              if (_note.sourceType == SourceType.book) ...[
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  flex: 1,
+                                  child: TextField(
+                                    controller: _pageController,
+                                    decoration: const InputDecoration(
+                                      labelText: '頁碼',
+                                      hintText: '選填',
+                                    ),
+                                    keyboardType: TextInputType.text,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _quoteController,
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText: '原文摘錄（選填）',
+                              hintText: '讓你停下來的一句話…',
+                              alignLabelWithHint: true,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final tag in _note.tags)
+                                InputChip(
+                                  label: Text('#$tag'),
+                                  onDeleted: () {
+                                    setState(() {
+                                      _note = _note.copyWith(
+                                        tags: _note.tags
+                                            .where((t) => t != tag)
+                                            .toList(),
+                                      );
+                                    });
+                                    _onFieldChanged();
+                                  },
+                                ),
+                              SizedBox(
+                                width: 130,
+                                child: TextField(
+                                  controller: _tagController,
+                                  decoration: const InputDecoration(
+                                    hintText: '新增標籤…',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  onSubmitted: _addTag,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '加入標籤',
+                                onPressed: () => _addTag(_tagController.text),
+                                icon: const Icon(
+                                  Icons.add_circle_outline,
+                                  size: 20,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
             if (_note.originalTranscript != null &&
                 _note.originalTranscript!.trim().isNotEmpty) ...[
               const SizedBox(height: 14),
@@ -611,7 +815,8 @@ class _EditorPageState extends State<EditorPage> {
             const SizedBox(height: 14),
             Card(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -692,6 +897,7 @@ class _EditorPageState extends State<EditorPage> {
   }) {
     final isExpanded = _expanded[fieldKey] ?? false;
     final hasText = controller.text.trim().isNotEmpty;
+    final starters = _starterPrompts[fieldKey] ?? const [];
 
     return Card(
       child: Column(
@@ -756,15 +962,43 @@ class _EditorPageState extends State<EditorPage> {
           if (isExpanded)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              child: TextField(
-                controller: controller,
-                maxLines: 5,
-                minLines: 3,
-                onTap: () => _activeVoiceTarget = fieldKey,
-                decoration: InputDecoration(
-                  hintText: hint,
-                  alignLabelWithHint: true,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (starters.isNotEmpty) ...[
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final starter in starters)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6, bottom: 8),
+                              child: ActionChip(
+                                label: Text(
+                                  starter,
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                backgroundColor: AppTheme.canvas,
+                                side: const BorderSide(color: AppTheme.border),
+                                onPressed: () =>
+                                    _insertStarter(controller, starter),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  TextField(
+                    controller: controller,
+                    maxLines: 5,
+                    minLines: 3,
+                    onTap: () => _activeVoiceTarget = fieldKey,
+                    decoration: InputDecoration(
+                      hintText: hint,
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                ],
               ),
             ),
         ],

@@ -264,6 +264,14 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               children: [
                 ListTile(
+                  leading: const Icon(Icons.explore_outlined),
+                  title: const Text('重新觀看使用引導'),
+                  subtitle: const Text('了解寫作的好處與使用方式'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => widget.controller.reopenOnboarding(),
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.download_outlined),
                   title: const Text('匯出所有筆記（Markdown / JSON）'),
                   subtitle: Text('目前共 ${widget.controller.notes.length} 篇本機筆記'),

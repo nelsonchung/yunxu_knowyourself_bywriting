@@ -5,8 +5,9 @@ import '../models/note_models.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import 'editor_page.dart';
+import 'note_detail_page.dart';
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
     required this.controller,
@@ -16,7 +17,13 @@ class HomePage extends StatelessWidget {
   final AppController controller;
   final VoidCallback onNavigateToReview;
 
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
   static final DateFormat _dateFmt = DateFormat('MM/dd HH:mm');
+  int _flashbackIndex = 0;
 
   void _openEditor(
     BuildContext context, {
@@ -27,7 +34,7 @@ class HomePage extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => EditorPage(
-          controller: controller,
+          controller: widget.controller,
           initialNote: note,
           initialMode: mode,
           openVoiceOnStart: openVoice,
@@ -36,13 +43,32 @@ class HomePage extends StatelessWidget {
     );
   }
 
+  Future<void> _loadAndOpenSample(BuildContext context) async {
+    final sample = await widget.controller.addSampleNote();
+    if (!context.mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => NoteDetailPage(
+          controller: widget.controller,
+          noteId: sample.id,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final latest = controller.latestNote;
+    final flashbacks = controller.flashbackCandidates;
     final weekCount = controller.thisWeekNoteCount;
     final pendingActions = controller.pendingReviewActions.length;
     final currentWeek = controller.settings.currentPracticeWeek;
     final practice = PracticeWeek.plan[currentWeek - 1];
+
+    final ReadingNote? flashback = flashbacks.isEmpty
+        ? null
+        : flashbacks[_flashbackIndex % flashbacks.length];
 
     return Scaffold(
       appBar: AppBar(
@@ -60,6 +86,13 @@ class HomePage extends StatelessWidget {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: '使用引導',
+            icon: const Icon(Icons.help_outline_rounded),
+            onPressed: () => controller.reopenOnboarding(),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -84,7 +117,7 @@ class HomePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    '花五分鐘，留下一個有感觸的觀點。',
+                    '先寫下一個有感觸的念頭，\n不用先填書名。',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -94,7 +127,7 @@ class HomePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    '四個問題都可以略過，只有一句話也算完成。',
+                    '四個問題都可略過，只有一句話也算完成。',
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 18),
@@ -132,6 +165,90 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
+          if (flashback != null) ...[
+            const SizedBox(height: 16),
+            Card(
+              color: AppTheme.accentSoft,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.25)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => NoteDetailPage(
+                      controller: controller,
+                      noteId: flashback.id,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.history_edu_rounded,
+                            color: AppTheme.accent,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            '重溫過去的自己',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.accent,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (flashbacks.length > 1)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              tooltip: '換一則',
+                              onPressed: () => setState(() {
+                                _flashbackIndex =
+                                    (_flashbackIndex + 1) % flashbacks.length;
+                              }),
+                              icon: const Icon(
+                                Icons.refresh_rounded,
+                                size: 18,
+                                color: AppTheme.accent,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '「${flashback.previewText}」',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.5,
+                          color: AppTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '來源：${flashback.displayTitle}・當時的紀錄會在這裡陪你回顧',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppTheme.mutedInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [
@@ -147,7 +264,7 @@ class HomePage extends StatelessWidget {
               Expanded(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
-                  onTap: onNavigateToReview,
+                  onTap: widget.onNavigateToReview,
                   child: _StatCard(
                     icon: Icons.checklist_rounded,
                     label: '待回顧行動',
@@ -180,17 +297,29 @@ class HomePage extends StatelessWidget {
                       '還沒有筆記',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     const Text(
-                      '從今天看到的一句話或一個念頭開始寫吧。',
+                      '把今天看到的一句話轉成自己的話，未來會在首頁「重溫過去的自己」再次遇見它。',
                       style: TextStyle(fontSize: 13, color: AppTheme.mutedInk),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: () =>
-                          _openEditor(context, mode: NoteMode.free),
-                      child: const Text('或試試自由寫作模式'),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _loadAndOpenSample(context),
+                          icon: const Icon(Icons.visibility_outlined, size: 17),
+                          label: const Text('看看範例筆記'),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              _openEditor(context, mode: NoteMode.free),
+                          child: const Text('自由寫作模式'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -293,11 +422,13 @@ class HomePage extends StatelessWidget {
                         size: 20,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        '四週練習參考・第 ${practice.week} 週：${practice.goal}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          '四週練習參考・第 ${practice.week} 週：${practice.goal}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
